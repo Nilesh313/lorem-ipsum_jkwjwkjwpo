@@ -10,7 +10,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.agent import MovieAgent, SessionStore
 from app.config import get_settings
@@ -84,6 +84,10 @@ def require_data(repo: MovieRepository = Depends(get_repo)) -> MovieRepository:
         raise HTTPException(503, "Movie database is empty. Run the ingestion script first.")
     return repo
 
+@app.get("/", include_in_schema=False)
+def root():
+    """Send visitors of the base URL to the interactive API docs."""
+    return RedirectResponse(url="/docs")
 
 @app.get("/health", response_model=HealthResponse, tags=["system"])
 def health(repo: MovieRepository = Depends(get_repo), agent: MovieAgent = Depends(get_agent)):
