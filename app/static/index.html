@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Front Row · Movie assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --screen: #EDEFF3;      /* page background: a cool silver screen */
+    --panel: #FFFFFF;
+    --ink: #1F2633;
+    --muted: #5B6475;
+    --line: #D5DAE2;
+    --seat: #B4233C;        /* the one accent: cinema-seat red */
+    --seat-soft: #F7E3E7;
+    --ticket: #FFF4DA;      /* ticket paper */
+    --ticket-edge: #E8D9B5;
+    --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+    --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--screen); color: var(--ink);
+    font: 16px/1.55 var(--body);
+    display: flex; flex-direction: column;
+  }
+  a { color: var(--ink); }
+  button, input { font: inherit; }
+  :focus-visible { outline: 3px solid var(--seat); outline-offset: 2px; }
+
+  /* ---------- header ---------- */
+  header {
+    display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+    padding: 20px 28px 14px; border-bottom: 1px solid var(--line);
+  }
+  header h1 { font: 700 30px/1 var(--display); margin: 0; letter-spacing: -0.02em; }
+  header .tagline { color: var(--muted); margin: 0; }
+  header .status { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 14px; color: var(--muted); }
+  header .status > * { white-space: nowrap; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: 1px; }
+  .dot.ok { background: #2E8B57; }
+  .dot.bad { background: var(--seat); }
+
+  /* ---------- layout ---------- */
+  main {
+    flex: 1; min-height: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0;
+  }
+  .chat { display: flex; flex-direction: column; min-height: 0; }
+  .log { flex: 1; overflow-y: auto; padding: 24px 28px 8px; }
+  .inspector {
+    border-left: 1px solid var(--line); background: var(--panel);
+    padding: 22px 22px 28px; overflow-y: auto;
+  }
+
+  /* ---------- empty state ---------- */
+  .welcome { max-width: 620px; }
+  .welcome h2 { font: 700 26px/1.2 var(--display); margin: 8px 0 6px; letter-spacing: -0.01em; }
+  .welcome p { color: var(--muted); margin: 0 0 18px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; }
+  .examples button {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+    padding: 7px 14px; cursor: pointer; color: var(--ink);
+  }
+  .examples button:hover { border-color: var(--ink); }
+
+  /* ---------- messages ---------- */
+  .msg { margin: 0 0 20px; max-width: 760px; }
+  .msg.user { margin-left: auto; max-width: 520px; }
+  .msg.user .bubble {
+    background: var(--ink); color: #fff; border-radius: 16px 16px 4px 16px;
+    padding: 10px 14px; width: fit-content; margin-left: auto;
+  }
+  .msg.agent .bubble { white-space: pre-line; }
+  .msg.agent .who { font: 600 13px/1 var(--body); color: var(--muted); margin-bottom: 6px; }
+  .msg.agent .note { font-size: 13px; color: var(--seat); margin-top: 6px; }
+  .msg.error .bubble { color: var(--seat); }
+  .thinking .bubble { color: var(--muted); }
+  @media (prefers-reduced-motion: no-preference) {
+    .thinking .bubble::after { content: ""; animation: dots 1.2s steps(4) infinite; }
+    @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+  }
+
+  /* ---------- the ticket stubs (the one bold element) ---------- */
+  .tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 14px; }
+  .ticket {
+    position: relative; display: grid; grid-template-columns: 1fr 78px;
+    background: var(--ticket); border: 1px solid var(--ticket-edge); border-radius: 6px;
+    text-align: left; padding: 0; cursor: pointer; color: var(--ink);
+  }
+  .ticket:hover { border-color: var(--ink); }
+  .ticket::before, .ticket::after {   /* the punched notches at the perforation */
+    content: ""; position: absolute; right: 70px; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--screen);
+  }
+  .ticket::before { top: -9px; }
+  .ticket::after { bottom: -9px; }
+  .ticket .main { padding: 12px 14px; min-width: 0; }
+  .ticket .title { font: 700 18px/1.2 var(--display); margin: 0; overflow-wrap: anywhere; }
+  .ticket .meta { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .ticket .stub {
+    border-left: 2px dashed var(--ticket-edge);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font: 700 20px/1 var(--display);
+  }
+  .ticket .stub small { font: 500 11px/1.3 var(--body); color: var(--muted); margin-top: 4px; text-align: center; padding: 0 4px; }
+
+  /* ---------- composer ---------- */
+  form.composer {
+    display: flex; gap: 10px; padding: 14px 28px 22px; border-top: 1px solid var(--line);
+  }
+  form.composer input {
+    flex: 1; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink);
+  }
+  form.composer button {
+    background: var(--seat); color: #fff; border: 0; border-radius: 10px; padding: 0 22px; font-weight: 600; cursor: pointer;
+  }
+  form.composer button:disabled { opacity: 0.55; cursor: progress; }
+  .newchat { background: none; border: 0; color: var(--muted); cursor: pointer; text-decoration: underline; padding: 0; }
+
+  /* ---------- inspector ---------- */
+  .inspector h2 { font: 700 19px/1.25 var(--display); margin: 0 0 4px; }
+  .inspector .hint { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+  .inspector h3 { font: 600 14px/1.3 var(--body); margin: 22px 0 8px; color: var(--ink); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .intent-name { font: 700 17px/1 var(--display); color: var(--seat); }
+  .chip { display: inline-block; background: var(--seat-soft); color: var(--ink); border-radius: 999px; padding: 1px 9px; margin: 0 4px 4px 0; font-size: 13px; }
+  .detail p { font-size: 14px; margin: 8px 0 0; }
+  .detail ul { padding-left: 18px; margin: 6px 0 0; font-size: 14px; }
+  .warn { background: var(--seat-soft); border-radius: 8px; padding: 8px 10px; font-size: 14px; margin-top: 12px; }
+
+  /* ---------- small screens ---------- */
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+    .inspector { border-left: 0; border-top: 1px solid var(--line); max-height: 40vh; }
+    header, .log, form.composer { padding-left: 16px; padding-right: 16px; }
+    header .status { margin-left: 0; width: 100%; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Front Row</h1>
+  <p class="tagline">Ask about any film in the TMDB 5000 dataset.</p>
+  <div class="status">
+    <span id="health"><span class="dot"></span>Connecting…</span>
+    <button type="button" class="newchat" id="newchat">New conversation</button>
+    <a href="/docs">API docs</a>
+  </div>
+</header>
+
+<main>
+  <section class="chat" aria-label="Conversation">
+    <div class="log" id="log" aria-live="polite">
+      <div class="welcome" id="welcome">
+        <h2>What do you feel like watching?</h2>
+        <p>Ask about a film, or get recommendations by genre, year, rating, actor or director. Follow-ups like "who directed it?" work too.</p>
+        <div class="examples" id="examples">
+          <button type="button">Tell me about Inception</button>
+          <button type="button">Recommend sci-fi movies from the 90s</button>
+          <button type="button">Christopher Nolan movies</button>
+          <button type="button">Romantic comedies after 2005</button>
+          <button type="button">Movies like Toy Story</button>
+          <button type="button">Horror movies rated above 7</button>
+        </div>
+      </div>
+    </div>
+    <form class="composer" id="composer">
+      <label for="message" class="visually-hidden" style="position:absolute;left:-9999px">Your question</label>
+      <input id="message" name="message" maxlength="500" autocomplete="off" placeholder="Ask about a movie…" required>
+      <button type="submit" id="send">Ask</button>
+    </form>
+  </section>
+
+  <aside class="inspector" id="inspector" aria-label="How the question was understood">
+    <h2>How I read your question</h2>
+    <p class="hint" id="inspector-hint">Send a message to see the detected intent, the filters used, and which model wrote the answer.</p>
+    <div id="reading"></div>
+    <div id="detail" class="detail"></div>
+  </aside>
+</main>
+
+<script>
+  const log = document.getElementById("log");
+  const form = document.getElementById("composer");
+  const input = document.getElementById("message");
+  const sendBtn = document.getElementById("send");
+  const reading = document.getElementById("reading");
+  const detail = document.getElementById("detail");
+  let sessionId = null;
+
+  // Small DOM helper. Text always goes in via textContent, never innerHTML, so data can't inject markup.
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") node.className = v;
+      else if (k === "text") node.textContent = v;
+      else node.setAttribute(k, v);
+    }
+    for (const child of children) if (child) node.append(child);
+    return node;
+  }
+
+  // replaceChildren turns null into the text "null", so drop empty values first.
+  const compact = (...nodes) => nodes.filter(Boolean);
+
+  async function checkHealth() {
+    const target = document.getElementById("health");
+    try {
+      const res = await fetch("/health");
+      const h = await res.json();
+      const ok = h.status === "ok";
+      target.replaceChildren(el("span", { class: "dot " + (ok ? "ok" : "bad") }),
+        ok ? `${h.movies_loaded.toLocaleString()} films · model: ${h.llm_provider}`
+           : "No movie data. Run: python -m scripts.ingest");
+    } catch {
+      target.replaceChildren(el("span", { class: "dot bad" }), "API not reachable");
+    }
+  }
+
+  function addMessage(kind, text) {
+    document.getElementById("welcome")?.remove();
+    const msg = el("div", { class: "msg " + kind });
+    if (kind === "agent" || kind === "thinking") msg.append(el("div", { class: "who", text: "Front Row" }));
+    msg.append(el("div", { class: "bubble", text }));
+    log.append(msg);
+    log.scrollTop = log.scrollHeight;
+    return msg;
+  }
+
+  function ticket(movie) {
+    const meta = [movie.year, (movie.genres || []).slice(0, 2).join(", ")].filter(Boolean).join(" · ");
+    const credit = movie.director ? `Dir. ${movie.director}` : "";
+    const btn = el("button", { class: "ticket", type: "button", "aria-label": `${movie.title}, show details` },
+      el("div", { class: "main" },
+        el("p", { class: "title", text: movie.title }),
+        el("div", { class: "meta", text: meta }),
+        credit ? el("div", { class: "meta", text: credit }) : null),
+      el("div", { class: "stub" },
+        document.createTextNode(movie.rating != null ? movie.rating.toFixed(1) : "–"),
+        el("small", { text: movie.vote_count ? `${movie.vote_count.toLocaleString()} votes` : "no votes" })));
+    btn.addEventListener("click", () => showDetail(movie.id));
+    return btn;
+  }
+
+  function showReading(data) {
+    document.getElementById("inspector-hint").hidden = true;
+    const q = data.query, llm = data.llm;
+    const rows = [];
+    const add = (label, value) => { if (value !== null && value !== undefined && value !== "" && !(Array.isArray(value) && !value.length)) rows.push([label, value]); };
+
+    add("Movie", q.movie_title);
+    if (q.intent === "movie_info") add("Asking about", q.aspect);
+    add("Genres", q.genres);
+    if (q.year_from || q.year_to) add("Years", q.year_from === q.year_to ? `${q.year_from}` : `${q.year_from ?? "…"} to ${q.year_to ?? "…"}`);
+    add("Min rating", q.min_rating);
+    add("Director", q.director);
+    add("Actor", q.actor);
+    add("Understood by", `${q.parser === "llm" ? "LLM fallback" : "rules"}, confidence ${Math.round(q.confidence * 100)}%`);
+    if (q.follow_up) add("Follow-up", "used the previous movie");
+
+    const dl = el("dl");
+    for (const [label, value] of rows) {
+      const dd = el("dd");
+      if (Array.isArray(value)) value.forEach(v => dd.append(el("span", { class: "chip", text: v })));
+      else dd.textContent = String(value);
+      dl.append(el("dt", { text: label }), dd);
+    }
+
+    const model = el("dl");
+    const modelRows = [["Provider", llm.provider + (llm.model ? ` (${llm.model})` : "")]];
+    if (llm.latency_ms != null) modelRows.push(["LLM time", `${(llm.latency_ms / 1000).toFixed(2)} s`]);
+    if (llm.prompt_tokens != null) modelRows.push(["Tokens", `${llm.prompt_tokens} in, ${llm.completion_tokens} out`]);
+    modelRows.push(["Movies used", String(data.movies.length)], ["Prompt version", data.prompt_version]);
+    for (const [label, value] of modelRows) model.append(el("dt", { text: label }), el("dd", { text: value }));
+
+    reading.replaceChildren(...compact(
+      el("div", { class: "intent-name", text: q.intent.replace("_", " ") }),
+      el("h3", { text: "Filters and details" }), rows.length ? dl : el("p", { class: "hint", text: "No filters for this message." }),
+      el("h3", { text: "Answer source" }), model,
+      llm.used_fallback ? el("div", { class: "warn", text: "The LLM didn't respond, so this answer was built directly from the database." }) : null));
+    detail.replaceChildren();
+  }
+
+  async function showDetail(id) {
+    try {
+      const res = await fetch(`/movies/${id}`);
+      if (!res.ok) throw new Error(res.status);
+      const m = await res.json();
+      const facts = [m.year, m.runtime ? `${m.runtime} min` : null, (m.genres || []).join(", ")].filter(Boolean).join(" · ");
+      const cast = el("ul");
+      (m.cast || []).slice(0, 6).forEach(c => cast.append(el("li", { text: c.character ? `${c.name} as ${c.character}` : c.name })));
+      detail.replaceChildren(...compact(
+        el("h3", { text: m.title }),
+        el("p", { text: facts }),
+        m.director ? el("p", { text: `Directed by ${m.director}` }) : null,
+        m.rating != null ? el("p", { text: `Rated ${m.rating.toFixed(1)}/10 from ${(m.vote_count || 0).toLocaleString()} votes` }) : null,
+        m.overview ? el("p", { text: m.overview }) : null,
+        m.cast?.length ? el("h3", { text: "Cast" }) : null, m.cast?.length ? cast : null));
+      detail.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+    } catch {
+      detail.replaceChildren(el("p", { class: "warn", text: "Couldn't load that film's details. Check the API is running." }));
+    }
+  }
+
+  async function ask(text) {
+    const message = text.trim();
+    if (!message) return;
+    addMessage("user", message);
+    input.value = "";
+    sendBtn.disabled = true;
+    const pending = addMessage("thinking", "Looking that up");
+
+    try {
+      const res = await fetch("/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, session_id: sessionId }),
+      });
+      pending.remove();
+      if (res.status === 503) return addMessage("error", "There's no movie data yet. Run python -m scripts.ingest, then restart the API.");
+      if (res.status === 422) return addMessage("error", "That message couldn't be sent. Keep it between 1 and 500 characters.");
+      if (!res.ok) return addMessage("error", `The API returned an error (${res.status}). Check the server logs.`);
+
+      const data = await res.json();
+      sessionId = data.session_id;
+      const msg = addMessage("agent", data.answer);
+      if (data.movies.length && data.query.intent !== "movie_info") {
+        const grid = el("div", { class: "tickets" });
+        data.movies.forEach(m => grid.append(ticket(m)));
+        msg.append(grid);
+      } else if (data.movies.length === 1) {
+        msg.append(el("div", { class: "tickets" }, ticket(data.movies[0])));
+      }
+      showReading(data);
+      log.scrollTop = log.scrollHeight;
+    } catch {
+      pending.remove();
+      addMessage("error", "Can't reach the API. Is uvicorn still running?");
+    } finally {
+      sendBtn.disabled = false;
+      input.focus();
+    }
+  }
+
+  form.addEventListener("submit", e => { e.preventDefault(); ask(input.value); });
+  document.getElementById("examples").addEventListener("click", e => {
+    if (e.target.tagName === "BUTTON") ask(e.target.textContent);
+  });
+  document.getElementById("newchat").addEventListener("click", () => { location.reload(); });
+
+  checkHealth();
+  input.focus();
+</script>
+</body>
+</html>

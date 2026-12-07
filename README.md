@@ -75,7 +75,8 @@ Ollama exposes an OpenAI-compatible API, so the same client code serves both pro
 uvicorn app.main:app --reload
 ```
 
-Interactive API docs: http://localhost:8000/docs
+- **Chat page:** http://localhost:8000/ : a simple web interface for talking to the agent. Each reply shows the movies as tickets, and a side panel shows how the question was understood (intent, filters, parser, model, tokens). Click a ticket for full details.
+- **Interactive API docs:** http://localhost:8000/docs
 
 ### Docker (optional)
 
@@ -93,6 +94,7 @@ docker compose run --rm api python -m scripts.ingest   # with the CSVs in ./data
 | `GET` | `/movies` | Structured search without the LLM: `q` (title), `genre` (repeatable), `year_from`, `year_to`, `min_rating`, `actor`, `director`, `limit` |
 | `GET` | `/movies/{id}` | Full details for one movie, including cast |
 | `GET` | `/genres` | Available genres |
+| `GET` | `/` | The chat web page (`app/static/index.html`), which calls this same API |
 | `GET` | `/health` | Data loaded? Which LLM provider? (`degraded` if the DB is empty) |
 | `GET` | `/metrics` | Requests by intent, LLM calls and fallbacks, tokens, latency p50/p95 |
 
@@ -165,7 +167,17 @@ python -m eval.run_eval --provider ollama    # adds answer checks with the LLM
 
 It reports intent accuracy, entity extraction accuracy, retrieval checks (results satisfy the filters, expected titles included or excluded), answer checks (required facts present, and a grounding check that flags movie titles the answer mentions but weren't retrieved), LLM fallbacks, tokens and latency. Detailed results go to `eval/results.json`.
 
-Results on the full dataset: _to be added after running_.
+Results on the full TMDB 5000 dataset (4,803 movies), parsing and retrieval only (`--provider none`):
+
+| Metric | Result |
+| --- | --- |
+| Cases passed | 24 / 24 |
+| Intent accuracy | 100% |
+| Entity extraction accuracy | 100% |
+| Retrieval checks | 100% |
+| Median latency (no LLM) | under 10 ms |
+
+The first run scored 23 / 24: "Tom Hanks movies" was treated as a director search, because Tom Hanks has also directed films in the dataset. The fix was to use the role a person has more credits in when a name matches both, which is now covered by tests.
 
 ## Design decisions and trade-offs
 
@@ -179,6 +191,7 @@ Results on the full dataset: _to be added after running_.
 
 This is a proof of concept. Not done, or deliberately simple:
 
+- **Database**: SQLite was chosen as the brief requires and because it needs zero setup. All SQL lives in `MovieRepository`, so moving to PostgreSQL for production means changing only that layer: a connection pool, PostgreSQL syntax, Alembic migrations, and pgvector for semantic search.
 - **Session memory is in-process** (last movie per session). In production it would live in Redis with an expiry, so it works across instances.
 - **Metrics are in-memory JSON** at `/metrics`. In production: Prometheus or OpenTelemetry metrics, tracing per request, and dashboards for latency, cost and fallbacks.
 - **No authentication or rate limiting** on the API.

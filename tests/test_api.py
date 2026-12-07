@@ -70,3 +70,10 @@ def test_empty_database_returns_503(tmp_path, monkeypatch):
         assert c.get("/health").json()["status"] == "degraded"
         assert c.post("/chat", json={"message": "hello"}).status_code == 503
     get_settings.cache_clear()
+
+
+def test_root_serves_the_chat_page(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "Front Row" in response.text

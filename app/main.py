@@ -8,9 +8,10 @@ import logging
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.agent import MovieAgent, SessionStore
 from app.config import get_settings
@@ -84,10 +85,15 @@ def require_data(repo: MovieRepository = Depends(get_repo)) -> MovieRepository:
         raise HTTPException(503, "Movie database is empty. Run the ingestion script first.")
     return repo
 
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+
 @app.get("/", include_in_schema=False)
 def root():
-    """Send visitors of the base URL to the interactive API docs."""
-    return RedirectResponse(url="/docs")
+    """The chat web page (a single static file that calls this same API)."""
+    return FileResponse(STATIC_DIR / "index.html")
+
 
 @app.get("/health", response_model=HealthResponse, tags=["system"])
 def health(repo: MovieRepository = Depends(get_repo), agent: MovieAgent = Depends(get_agent)):
