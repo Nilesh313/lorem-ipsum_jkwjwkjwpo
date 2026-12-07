@@ -109,6 +109,9 @@ class BothRolesRepo:
     def match_title(self, *args, **kwargs):
         return None
 
+    def find_title_in_text(self, *args, **kwargs):
+        return None
+
     def match_person(self, name, role, min_score=80):
         return "Tom Hanks" if "hanks" in name else None
 
@@ -123,3 +126,42 @@ def test_name_matching_both_roles_uses_the_main_role():
     # The reverse case -> treat as director.
     q = QueryParser(BothRolesRepo(acting=1, directing=9)).parse("Tom Hanks movies")
     assert q.director == "Tom Hanks" and q.actor is None
+
+
+class StarWarsRepo:
+    """A stand-in repository with a title that contains a genre word ("Star Wars" / War)."""
+    genres = ["War", "Action"]
+
+    def match_title(self, candidate, min_score=88):
+        return (11, "Star Wars") if candidate.strip() == "star wars" else None
+
+    def find_title_in_text(self, text, multi_word_only=False):
+        return (11, "Star Wars") if "star wars" in text else None
+
+    def match_person(self, *args, **kwargs):
+        return None
+
+    def count_credits(self, *args):
+        return 0
+
+
+@pytest.mark.parametrize("message", [
+    "Which actor worked in Star Wars",
+    "which actors were in star wars?",
+    "who was in Star Wars",
+    "star wars cast",
+])
+def test_cast_questions_find_the_title(message):
+    q = QueryParser(StarWarsRepo()).parse(message)
+    assert q.intent == Intent.MOVIE_INFO and q.movie_title == "Star Wars"
+    assert q.aspect == Aspect.CAST
+
+
+def test_words_inside_a_title_are_not_read_as_genres():
+    assert QueryParser(StarWarsRepo()).parse("recommend war movies").genres == ["War"]
+    assert QueryParser(StarWarsRepo()).parse("movies like star wars").intent == Intent.SIMILAR
+
+
+def test_find_title_in_text(repo):
+    assert repo.find_title_in_text("which actor worked in the dark knight?") == (155, "The Dark Knight")
+    assert repo.find_title_in_text("recommend something fun") is None

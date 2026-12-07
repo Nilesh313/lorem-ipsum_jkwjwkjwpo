@@ -84,7 +84,8 @@ PRONOUN = re.compile(r"\b(it|that movie|this movie|that film|this film|that one|
 
 ASPECT_PATTERNS = [
     (Aspect.DIRECTOR, re.compile(r"\b(who directed|director of|directed)\b")),
-    (Aspect.CAST, re.compile(r"\b(who (stars|starred|acts|acted|is) in|cast of|cast|actors|starring in)\b")),
+    (Aspect.CAST, re.compile(r"\b(who (stars|starred|acts|acted|is|was|worked|appeared|played) in|cast of|cast|"
+                             r"actors?|actress(es)?|starring in|starred in)\b")),
     (Aspect.RATING, re.compile(r"\b(how good|rating|rated|score|worth watching|is .+ good)\b")),
     (Aspect.YEAR, re.compile(r"\b(when was|what year|release date|released)\b")),
     (Aspect.PLOT, re.compile(r"\b(plot|storyline|summary|synopsis|what happens|what(?:'s| is) .+ about)\b")),
@@ -94,7 +95,9 @@ TITLE_PATTERNS = [
     re.compile(r"(?:tell me (?:more )?about|what is|what's|whats|info(?:rmation)? (?:on|about)|details (?:on|about|of)|"
                r"describe|plot of|summary of|synopsis of|story of)\s+(?:the (?:movie|film)\s+)?(?P<title>.+?)"
                r"(?:\s+about)?\s*[?.!]*$"),
-    re.compile(r"(?:who directed|director of|who (?:stars|starred|acts|acted|is) in|cast of|rating of|"
+    re.compile(r"(?:(?:which|what) (?:actors?|actress(?:es)?|stars?) (?:worked|acted|appeared|starred|played|were|was|are|is) in|"
+               r"who (?:worked|appeared|played|was) in|actors? (?:in|of)|"
+               r"who directed|director of|who (?:stars|starred|acts|acted|is) in|cast of|rating of|"
                r"how good is|is|when was|what year was)\s+(?:the (?:movie|film)\s+)?(?P<title>.+?)"
                r"(?:\s+(?:good|worth watching|released|made|rated))?\s*[?.!]*$"),
 ]
@@ -143,7 +146,10 @@ class QueryParser:
 
         # 2. Questions about one movie. If the message also looks like a search
         #    ("what is a good comedy from 2010"), only accept a near-exact title match.
-        looks_like_search = bool(re.search(r"\b(movies|films|recommend|suggest)\b", text) or self._find_genres(text))
+        # Words inside a known multi-word title ("Star Wars") must not be read as filters ("war").
+        filter_text = self._remove_titles(text)
+        looks_like_search = bool(re.search(r"\b(movies|films|recommend|suggest)\b", filter_text)
+                                 or self._find_genres(filter_text))
         min_score = 95 if looks_like_search else 88
         for pattern in TITLE_PATTERNS:
             m = pattern.search(text)
@@ -155,6 +161,12 @@ class QueryParser:
                 q.movie_id, q.movie_title = match
                 return q
 
+        # 2b. A specific question ("which actor worked in star wars") that mentions a known title anywhere.
+        if q.aspect != Aspect.GENERAL and (match := self.repo.find_title_in_text(text)):
+            q.intent, q.confidence = Intent.MOVIE_INFO, 0.85
+            q.movie_id, q.movie_title = match
+            return q
+
         # 3. Follow-up about the previous movie ("who directed it?")
         if last_movie_id is not None and PRONOUN.search(text) and q.aspect != Aspect.GENERAL:
             q.intent, q.confidence, q.follow_up = Intent.MOVIE_INFO, 0.8, True
@@ -162,8 +174,8 @@ class QueryParser:
             return q
 
         # 4. Filters for recommendations
-        q.genres = self._find_genres(text)
-        q.year_from, q.year_to = self._parse_years(text)
+        q.genres = self._find_genres(filter_text)
+        q.year_from, q.year_to = self._parse_years(filter_text)
         q.min_rating = self._parse_rating(text)
         q.limit = self._parse_limit(text)
         q.director, q.actor = self._find_people(text)
@@ -182,6 +194,14 @@ class QueryParser:
 
         q.confidence = 0.2
         return q
+
+    def _remove_titles(self, text: str) -> str:
+        """Blank out any multi-word movie title found in the text."""
+        match = self.repo.find_title_in_text(text, multi_word_only=True)
+        if not match:
+            return text
+        words = re.sub(r"[^a-z0-9]+", " ", match[1].lower()).split()
+        return re.sub(r"\b" + r"\W+".join(map(re.escape, words)) + r"\b", " ", text)
 
     @staticmethod
     def _clean_title(raw: str) -> str:

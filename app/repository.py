@@ -4,6 +4,7 @@ A new SQLite connection is opened per call. SQLite connections are cheap, and th
 the repository safe to use from FastAPI's worker threads without sharing a connection.
 """
 
+import re
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -16,6 +17,11 @@ from app.db import connect
 # Weighted rating (the IMDb-style formula): pulls movies with few votes toward the average,
 # so a film rated 9.0 from 5 votes doesn't outrank one rated 8.3 from 10,000 votes.
 VOTES_PRIOR = 100
+
+
+def _normalise(text: str) -> str:
+    """Lower-case, punctuation to spaces: "Dr. Strangelove or: How..." -> "dr strangelove or how..."."""
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
 @dataclass
@@ -36,6 +42,7 @@ class MovieRepository:
         self.db_path = db_path
         self._titles: list[tuple[int, str, int | None, float]] = []
         self._title_lookup: dict[str, int] = {}
+        self._titles_in_text: list[tuple[str, int, str]] = []
         self._directors: list[str] = []
         self._actors: list[str] = []
         self._genres: list[str] = []
@@ -62,6 +69,14 @@ class MovieRepository:
                 self._title_lookup = {}
                 for movie_id, title, _, pop in sorted(self._titles, key=lambda t: t[3]):
                     self._title_lookup[title.lower()] = movie_id
+                # Normalised titles for spotting a title inside a longer question, longest first.
+                # Titles under 6 characters ("Up", "Taken") are skipped: too likely to be ordinary words.
+                best: dict[str, tuple[int, str, float]] = {}
+                for movie_id, title, _, pop in self._titles:
+                    norm = _normalise(title)
+                    if len(norm) >= 6 and (norm not in best or pop > best[norm][2]):
+                        best[norm] = (movie_id, title, pop)
+                self._titles_in_text = sorted(((n, i, t) for n, (i, t, _) in best.items()), key=lambda x: -len(x[0]))
 
                 directors: set[str] = set()
                 for (value,) in conn.execute("SELECT DISTINCT director FROM movies WHERE director IS NOT NULL"):
@@ -74,6 +89,7 @@ class MovieRepository:
         except sqlite3.OperationalError:
             # Database not ingested yet; the API reports this through /health.
             self._titles, self._title_lookup, self._directors, self._actors, self._genres = [], {}, [], [], []
+            self._titles_in_text = []
 
     @property
     def genres(self) -> list[str]:
@@ -101,6 +117,16 @@ class MovieRepository:
             return None
         title, _, movie_id = best
         return movie_id, title
+
+    def find_title_in_text(self, text: str, multi_word_only: bool = False) -> tuple[int, str] | None:
+        """Find the longest known title that appears as whole words inside a sentence."""
+        padded = f" {_normalise(text)} "
+        for norm, movie_id, title in self._titles_in_text:
+            if multi_word_only and " " not in norm:
+                continue
+            if f" {norm} " in padded:
+                return movie_id, title
+        return None
 
     def match_person(self, candidate: str, role: str, min_score: float = 80) -> str | None:
         """Match a person's name against directors or actors, tolerating small typos."""
