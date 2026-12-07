@@ -1,0 +1,24 @@
+{"id": "info-basic", "turns": ["Tell me about Inception"], "expect": {"intent": "movie_info", "title": "Inception", "aspect": "general"}}
+{"id": "info-director", "turns": ["Who directed The Dark Knight?"], "expect": {"intent": "movie_info", "title": "The Dark Knight", "aspect": "director", "answer_contains": ["Christopher Nolan"]}}
+{"id": "info-plot", "turns": ["What is Toy Story about?"], "expect": {"intent": "movie_info", "title": "Toy Story", "aspect": "plot"}}
+{"id": "info-cast", "turns": ["Who stars in Titanic?"], "expect": {"intent": "movie_info", "title": "Titanic", "aspect": "cast", "answer_contains": ["Leonardo DiCaprio"]}}
+{"id": "info-rating", "turns": ["Is The Godfather good?"], "expect": {"intent": "movie_info", "title": "The Godfather", "aspect": "rating"}}
+{"id": "info-typo", "turns": ["tell me about the shawshank redemtion"], "expect": {"intent": "movie_info", "title": "The Shawshank Redemption"}}
+{"id": "info-bare-title", "turns": ["Interstellar"], "expect": {"intent": "movie_info", "title": "Interstellar"}}
+{"id": "followup-director", "turns": ["Tell me about Avatar", "Who directed it?"], "expect": {"intent": "movie_info", "title": "Avatar", "aspect": "director", "answer_contains": ["James Cameron"]}}
+{"id": "rec-genre-year", "turns": ["Recommend action movies from 2012"], "expect": {"intent": "recommend", "genres": ["Action"], "year_from": 2012, "year_to": 2012, "results_satisfy_filters": true}}
+{"id": "rec-decade", "turns": ["Suggest some sci-fi films from the 90s"], "expect": {"intent": "recommend", "genres": ["Science Fiction"], "year_from": 1990, "year_to": 1999, "results_satisfy_filters": true}}
+{"id": "rec-two-genres", "turns": ["Romantic comedies after 2005"], "expect": {"intent": "recommend", "genres": ["Romance", "Comedy"], "year_from": 2006, "results_satisfy_filters": true}}
+{"id": "rec-best-animated", "turns": ["Best animated movies"], "expect": {"intent": "recommend", "genres": ["Animation"], "results_satisfy_filters": true}}
+{"id": "rec-rating", "turns": ["Horror movies rated above 7"], "expect": {"intent": "recommend", "genres": ["Horror"], "min_rating": 7.0, "results_satisfy_filters": true}}
+{"id": "rec-limit", "turns": ["Top 3 crime dramas"], "expect": {"intent": "recommend", "genres": ["Crime", "Drama"], "result_count": 3, "results_satisfy_filters": true}}
+{"id": "rec-range", "turns": ["Comedies between 1995 and 2000"], "expect": {"intent": "recommend", "genres": ["Comedy"], "year_from": 1995, "year_to": 2000, "results_satisfy_filters": true}}
+{"id": "rec-director", "turns": ["Movies directed by Christopher Nolan"], "expect": {"intent": "recommend", "director": "Christopher Nolan", "results_include": ["Inception"]}}
+{"id": "rec-director-short", "turns": ["Quentin Tarantino films"], "expect": {"intent": "recommend", "director": "Quentin Tarantino", "results_include": ["Pulp Fiction"]}}
+{"id": "rec-actor", "turns": ["Tom Hanks movies"], "expect": {"intent": "recommend", "actor": "Tom Hanks", "results_include": ["Forrest Gump"]}}
+{"id": "rec-actor-decade", "turns": ["Films starring Leonardo DiCaprio from the 2000s"], "expect": {"intent": "recommend", "actor": "Leonardo DiCaprio", "year_from": 2000, "year_to": 2009, "results_satisfy_filters": true}}
+{"id": "rec-no-filters", "turns": ["Recommend a movie"], "expect": {"intent": "recommend"}}
+{"id": "rec-out-of-range", "turns": ["Recommend action movies from 2020"], "expect": {"intent": "recommend", "year_from": 2020, "result_count": 0}}
+{"id": "similar", "turns": ["Movies like Toy Story"], "expect": {"intent": "similar", "title": "Toy Story", "results_exclude": ["Toy Story"]}}
+{"id": "greeting", "turns": ["Hello!"], "expect": {"intent": "greeting"}}
+{"id": "out-of-scope", "turns": ["What's the weather in Galway today?"], "expect": {"intent": "unknown"}}
