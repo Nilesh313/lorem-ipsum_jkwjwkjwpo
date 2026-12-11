@@ -66,7 +66,7 @@ def test_follow_up_uses_previous_movie(parser):
 
 def test_greeting_and_unknown(parser):
     assert parser.parse("hello").intent == Intent.GREETING
-    assert parser.parse("what's the weather in Galway").intent == Intent.UNKNOWN
+    assert parser.parse("what's the weather in Dublin").intent == Intent.UNKNOWN
 
 
 def test_search_phrasing_is_not_mistaken_for_a_title(parser):

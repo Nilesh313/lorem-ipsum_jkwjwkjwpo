@@ -21,5 +21,5 @@
 {"id": "rec-out-of-range", "turns": ["Recommend action movies from 2020"], "expect": {"intent": "recommend", "genres": ["Action"], "year_from": 2020, "adjusted": true, "min_result_count": 1}}
 {"id": "similar", "turns": ["Movies like Toy Story"], "expect": {"intent": "similar", "title": "Toy Story", "results_exclude": ["Toy Story"]}}
 {"id": "greeting", "turns": ["Hello!"], "expect": {"intent": "greeting"}}
-{"id": "out-of-scope", "turns": ["What's the weather in Galway today?"], "expect": {"intent": "unknown"}}
+{"id": "out-of-scope", "turns": ["What's the weather in Dublin today?"], "expect": {"intent": "unknown"}}
 {"id": "info-cast-phrasing", "turns": ["Which actor worked in Star Wars"], "expect": {"intent": "movie_info", "title": "Star Wars", "aspect": "cast"}}

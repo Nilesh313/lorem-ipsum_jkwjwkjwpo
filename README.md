@@ -197,7 +197,7 @@ A second issue was found by trying the agent: "Which actor worked in Star Wars" 
 ## Design decisions and trade-offs
 
 - **Rules first, LLM as fallback for parsing**: predictable, fast and free for common phrasings, and easy to test. The LLM handles unusual phrasing, but its output is still validated against the database.
-- **TMDB 5000 over MovieLens**: it contains every field the brief asks for (overview, cast, director). Ratings are TMDB's vote average and count rather than per-user ratings.
+- **TMDB 5000 over MovieLens**: it contains every field the agent needs (overview, cast, director). Ratings are TMDB's vote average and count rather than per-user ratings.
 - **Director stored on the movie; cast in its own table**: most films have one director (co-directors are stored comma-separated), while cast is one-to-many and searched by name.
 - **A connection per query**: SQLite connections are cheap, and this keeps the repository thread-safe under FastAPI's thread pool without locks.
 - **Synchronous endpoints**: the OpenAI client is used synchronously; FastAPI runs these in a thread pool. Async clients would be the next step for higher concurrency.
@@ -206,7 +206,7 @@ A second issue was found by trying the agent: "Which actor worked in Star Wars" 
 
 This is a proof of concept. Not done, or deliberately simple:
 
-- **Database**: SQLite was chosen as the brief requires and because it needs zero setup. All SQL lives in `MovieRepository`, so moving to PostgreSQL for production means changing only that layer: a connection pool, PostgreSQL syntax, Alembic migrations, and pgvector for semantic search.
+- **Database**: SQLite was chosen because it needs zero setup and fits a single-service proof of concept. All SQL lives in `MovieRepository`, so moving to PostgreSQL for production means changing only that layer: a connection pool, PostgreSQL syntax, Alembic migrations, and pgvector for semantic search.
 - **Session memory is in-process** (last movie per session). In production it would live in Redis with an expiry, so it works across instances.
 - **Metrics are in-memory JSON** at `/metrics`. In production: Prometheus or OpenTelemetry metrics, tracing per request, and dashboards for latency, cost and fallbacks.
 - **No authentication or rate limiting** on the API.
