@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434/v1"
     ollama_model: str = "llama3.2:3b"
 
+    # Example prices (USD per million tokens) for the ESTIMATED cost shown in responses and the UI.
+    # A local Ollama model costs nothing per call; these show what the same tokens would cost on a
+    # hosted model. Defaults are illustrative; set them to your provider's current prices.
+    cost_per_1m_input_tokens: float = 0.15
+    cost_per_1m_output_tokens: float = 0.60
+
 
 @lru_cache
 def get_settings() -> Settings:

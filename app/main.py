@@ -33,7 +33,8 @@ async def lifespan(app: FastAPI):
         logger.warning("No movies found in %s. Run: python -m scripts.ingest", settings.db_path)
     llm = build_llm(settings)
     app.state.repo = repo
-    app.state.agent = MovieAgent(repo, QueryParser(repo, llm), llm, SessionStore())
+    app.state.agent = MovieAgent(repo, QueryParser(repo, llm), llm, SessionStore(),
+                                 prices_per_1m=(settings.cost_per_1m_input_tokens, settings.cost_per_1m_output_tokens))
     logger.info("Started with %d movies, LLM provider=%s", repo.movie_count(), llm.provider if llm else "none")
     yield
 

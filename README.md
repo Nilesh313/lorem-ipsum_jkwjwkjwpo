@@ -120,7 +120,8 @@ curl -X POST localhost:8000/chat -H "Content-Type: application/json" \
               "director": "Christopher Nolan", "rating": 8.2, "vote_count": 12002,
               "top_cast": ["Christian Bale", "Heath Ledger", "Aaron Eckhart"], "overview": "..."}],
   "llm": {"provider": "ollama", "model": "llama3.2:3b", "used_fallback": false,
-          "latency_ms": 1840, "prompt_tokens": 412, "completion_tokens": 31},
+          "latency_ms": 1840, "prompt_tokens": 412, "completion_tokens": 31,
+          "total_tokens": 443, "estimated_cost_usd": 0.0000804},
   "prompt_version": "2025-12-v1"
 }
 ```
@@ -154,9 +155,19 @@ The response's `query` shows `"intent": "recommend", "genres": ["Action"], "year
 pytest
 ```
 
-127 tests run in seconds on a tiny built-in sample (no dataset or LLM needed). They cover ingestion edge cases, query parsing (including typos and the LLM fallback), SQL retrieval and ranking, SQL-injection safety, the agent (grounded prompts, LLM outage fallback, follow-ups), the API (validation, 404s, 503 when the database is empty) and the evaluation harness. LLMs are replaced by a fake client in tests.
+130 tests run in seconds on a tiny built-in sample (no dataset or LLM needed). They cover ingestion edge cases, query parsing (including typos and the LLM fallback), SQL retrieval and ranking, SQL-injection safety, the agent (grounded prompts, LLM outage fallback, follow-ups), the API (validation, 404s, 503 when the database is empty) and the evaluation harness. LLMs are replaced by a fake client in tests.
 
 To check error handling against a running server (local, Docker or deployed), run `python -m scripts.check_errors` (31 checks: invalid input, unknown resources, wrong methods, injection attempts).
+
+
+### Tokens and estimated cost
+
+Every `/chat` response reports the LLM's `prompt_tokens`, `completion_tokens`, `total_tokens` and an
+`estimated_cost_usd`. The chat page shows them under each answer, with running totals for the conversation
+in the header, and `GET /metrics` adds them up since startup. A local Ollama model costs nothing per call,
+so the estimate uses example hosted-model prices (`COST_PER_1M_INPUT_TOKENS=0.15`,
+`COST_PER_1M_OUTPUT_TOKENS=0.60` in `.env`) to show what the same traffic would cost on a paid API.
+Answers that need no LLM (greetings, no results) use 0 tokens.
 
 ## Evaluation
 

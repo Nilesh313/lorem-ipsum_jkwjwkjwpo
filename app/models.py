@@ -63,6 +63,9 @@ class LLMInfo(BaseModel):
     latency_ms: int | None = None
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    total_tokens: int | None = None
+    estimated_cost_usd: float | None = Field(
+        default=None, description="What these tokens would cost at the configured example prices (a local model is free)")
 
 
 class ChatResponse(BaseModel):
@@ -95,4 +98,3 @@ def to_detail(row: dict) -> MovieDetail:
         **summary.model_dump(), release_date=row.get("release_date"), runtime=row.get("runtime"),
         cast=[CastMember(**c) for c in row.get("cast", [])],
     )
-

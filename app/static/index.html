@@ -78,6 +78,10 @@
   .msg.agent .bubble { white-space: pre-line; }
   .msg.agent .who { font: 600 13px/1 var(--body); color: var(--muted); margin-bottom: 6px; }
   .msg.agent .note { font-size: 13px; color: var(--seat); margin-top: 6px; }
+  .usage { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .usage b { color: var(--ink); font-weight: 600; }
+  #session-usage { font-variant-numeric: tabular-nums; }
+  #session-usage[hidden] { display: none; }
   .msg.error .bubble { color: var(--seat); }
   .thinking .bubble { color: var(--muted); }
   @media (prefers-reduced-motion: no-preference) {
@@ -150,6 +154,7 @@
   <p class="tagline">Ask about any film in the TMDB 5000 dataset.</p>
   <div class="status">
     <span id="health"><span class="dot"></span>Connecting…</span>
+    <span id="session-usage" title="Estimated cost uses example hosted-model prices; the local model is free" hidden></span>
     <button type="button" class="newchat" id="newchat">New conversation</button>
     <a href="/docs">API docs</a>
   </div>
@@ -194,6 +199,40 @@
   const reading = document.getElementById("reading");
   const detail = document.getElementById("detail");
   let sessionId = null;
+  const totals = { answers: 0, tokens: 0, cost: 0 };   // this conversation, for the header
+
+  const fmtTokens = n => n.toLocaleString();
+  function fmtCost(usd) {
+    if (usd == null) return "n/a";
+    if (usd === 0) return "$0";
+    return usd < 0.01 ? `$${usd.toFixed(6)}` : `$${usd.toFixed(4)}`;
+  }
+
+  // One line under each answer: tokens, time and estimated cost (or why there were none).
+  function usageLine(llm) {
+    const line = el("div", { class: "usage" });
+    if (llm.prompt_tokens == null) {
+      line.append(el("span", { text: llm.used_fallback ? "LLM failed: answered from the database · 0 tokens · $0"
+                                                        : "Answered from the database, no LLM call · 0 tokens · $0" }));
+      return line;
+    }
+    line.append(
+      el("span", {}, el("b", { text: fmtTokens(llm.total_tokens) }), document.createTextNode(
+        ` tokens (${fmtTokens(llm.prompt_tokens)} in, ${fmtTokens(llm.completion_tokens)} out)`)),
+      el("span", { text: `${(llm.latency_ms / 1000).toFixed(1)} s` }),
+      el("span", {}, document.createTextNode("est. cost "), el("b", { text: fmtCost(llm.estimated_cost_usd) })));
+    return line;
+  }
+
+  function updateSessionUsage(llm) {
+    totals.answers += 1;
+    totals.tokens += llm.total_tokens || 0;
+    totals.cost += llm.estimated_cost_usd || 0;
+    const box = document.getElementById("session-usage");
+    box.textContent = `This chat: ${totals.answers} answer${totals.answers === 1 ? "" : "s"} · ` +
+                      `${fmtTokens(totals.tokens)} tokens · est. ${fmtCost(totals.cost)}`;
+    box.hidden = false;
+  }
 
   // Small DOM helper. Text always goes in via textContent, never innerHTML, so data can't inject markup.
   function el(tag, attrs = {}, ...children) {
@@ -277,7 +316,10 @@
     const model = el("dl");
     const modelRows = [["Provider", llm.provider + (llm.model ? ` (${llm.model})` : "")]];
     if (llm.latency_ms != null) modelRows.push(["LLM time", `${(llm.latency_ms / 1000).toFixed(2)} s`]);
-    if (llm.prompt_tokens != null) modelRows.push(["Tokens", `${llm.prompt_tokens} in, ${llm.completion_tokens} out`]);
+    if (llm.prompt_tokens != null) {
+      modelRows.push(["Tokens", `${fmtTokens(llm.prompt_tokens)} in, ${fmtTokens(llm.completion_tokens)} out (${fmtTokens(llm.total_tokens)} total)`]);
+      modelRows.push(["Est. cost", `${fmtCost(llm.estimated_cost_usd)} at example hosted prices; free on Ollama`]);
+    }
     modelRows.push(["Movies used", String(data.movies.length)], ["Prompt version", data.prompt_version]);
     for (const [label, value] of modelRows) model.append(el("dt", { text: label }), el("dd", { text: value }));
 
@@ -339,6 +381,8 @@
       } else if (data.movies.length === 1) {
         msg.append(el("div", { class: "tickets" }, ticket(data.movies[0])));
       }
+      msg.append(usageLine(data.llm));
+      updateSessionUsage(data.llm);
       showReading(data);
       log.scrollTop = log.scrollHeight;
     } catch {

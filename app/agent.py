@@ -60,8 +60,10 @@ class SessionStore:
 
 class MovieAgent:
     def __init__(self, repo: MovieRepository, parser: QueryParser, llm: LLMClient | None,
-                 sessions: SessionStore | None = None, metrics: Metrics | None = None):
+                 sessions: SessionStore | None = None, metrics: Metrics | None = None,
+                 prices_per_1m: tuple[float, float] = (0.15, 0.60)):
         self.repo = repo
+        self.prices_per_1m = prices_per_1m   # (input, output) USD per million tokens, for the estimate
         self.parser = parser
         self.llm = llm
         self.sessions = sessions or SessionStore()
@@ -82,7 +84,8 @@ class MovieAgent:
 
         latency_ms = int((time.perf_counter() - start) * 1000)
         self.metrics.record(query.intent.value, query.parser, len(movies), latency_ms, llm_called,
-                            llm_info.used_fallback, llm_info.prompt_tokens, llm_info.completion_tokens)
+                            llm_info.used_fallback, llm_info.prompt_tokens, llm_info.completion_tokens,
+                            llm_info.estimated_cost_usd)
         logger.info("chat intent=%s parser=%s confidence=%.2f movies=%d provider=%s fallback=%s latency_ms=%d",
                     query.intent.value, query.parser, query.confidence, len(movies), llm_info.provider,
                     llm_info.used_fallback, latency_ms)
@@ -150,10 +153,22 @@ class MovieAgent:
         return result.text, LLMInfo(
             provider=result.provider, model=result.model, latency_ms=result.latency_ms,
             prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens,
+            total_tokens=(result.prompt_tokens or 0) + (result.completion_tokens or 0)
+            if result.prompt_tokens is not None else None,
+            estimated_cost_usd=estimate_cost_usd(result.prompt_tokens, result.completion_tokens, self.prices_per_1m),
         ), True
 
 
 # ---------- prompt context and template answers ----------
+
+def estimate_cost_usd(prompt_tokens: int | None, completion_tokens: int | None,
+                      prices_per_1m: tuple[float, float]) -> float | None:
+    """Tokens times price per million. None when the model reported no token counts."""
+    if prompt_tokens is None:
+        return None
+    input_price, output_price = prices_per_1m
+    return round((prompt_tokens * input_price + (completion_tokens or 0) * output_price) / 1_000_000, 8)
+
 
 def interpretation(q: ParsedQuery) -> QueryInterpretation:
     return QueryInterpretation(**q.model_dump(exclude={"movie_id", "limit"}) |

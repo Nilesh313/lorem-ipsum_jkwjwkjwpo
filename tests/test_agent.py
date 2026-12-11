@@ -1,3 +1,4 @@
+import pytest
 from app.agent import MovieAgent
 from app.intent import QueryParser
 from tests.conftest import FakeLLM
@@ -60,7 +61,7 @@ def test_metrics_are_recorded(repo):
     agent.chat("tell me about inception")
     snapshot = agent.metrics.snapshot()
     assert snapshot["requests"] == 2 and snapshot["llm_calls"] == 1
-    assert snapshot["tokens"] == {"prompt": 100, "completion": 20}
+    assert snapshot["tokens"] == {"prompt": 100, "completion": 20, "total": 120}
 
 
 def test_years_beyond_the_dataset_show_the_latest_matches(repo):
@@ -75,3 +76,27 @@ def test_adjustment_is_passed_to_the_llm(repo):
     llm = FakeLLM()
     make_agent(repo, llm).chat("recommend action movies from 2020")
     assert "only includes films up to 2010" in llm.calls[-1][1]
+
+
+def test_answer_reports_tokens_and_estimated_cost(repo):
+    llm = FakeLLM()                                   # reports 100 prompt + 20 completion tokens
+    agent = MovieAgent(repo, QueryParser(repo, llm), llm, prices_per_1m=(1.0, 2.0))
+    info = agent.chat("Who directed Inception?").llm
+    assert info.total_tokens == info.prompt_tokens + info.completion_tokens
+    expected = (info.prompt_tokens * 1.0 + info.completion_tokens * 2.0) / 1_000_000
+    assert info.estimated_cost_usd == pytest.approx(expected)
+    snapshot = agent.metrics.snapshot()
+    assert snapshot["estimated_cost_usd"] == pytest.approx(expected, abs=1e-6)
+    assert snapshot["tokens"]["total"] == info.total_tokens
+
+
+def test_no_llm_call_means_no_tokens_and_no_cost(repo):
+    info = make_agent(repo).chat("Who directed Inception?").llm      # no LLM configured
+    assert info.prompt_tokens is None and info.estimated_cost_usd is None
+
+
+def test_estimate_cost_usd():
+    from app.agent import estimate_cost_usd
+    assert estimate_cost_usd(1_000_000, 0, (0.15, 0.60)) == pytest.approx(0.15)
+    assert estimate_cost_usd(1000, 500, (0.15, 0.60)) == pytest.approx(0.00045)
+    assert estimate_cost_usd(None, None, (0.15, 0.60)) is None
