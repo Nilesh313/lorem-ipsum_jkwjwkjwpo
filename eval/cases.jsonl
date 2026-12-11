@@ -18,7 +18,8 @@
 {"id": "rec-actor", "turns": ["Tom Hanks movies"], "expect": {"intent": "recommend", "actor": "Tom Hanks", "results_include": ["Forrest Gump"]}}
 {"id": "rec-actor-decade", "turns": ["Films starring Leonardo DiCaprio from the 2000s"], "expect": {"intent": "recommend", "actor": "Leonardo DiCaprio", "year_from": 2000, "year_to": 2009, "results_satisfy_filters": true}}
 {"id": "rec-no-filters", "turns": ["Recommend a movie"], "expect": {"intent": "recommend"}}
-{"id": "rec-out-of-range", "turns": ["Recommend action movies from 2020"], "expect": {"intent": "recommend", "year_from": 2020, "result_count": 0}}
+{"id": "rec-out-of-range", "turns": ["Recommend action movies from 2020"], "expect": {"intent": "recommend", "genres": ["Action"], "year_from": 2020, "adjusted": true, "min_result_count": 1}}
 {"id": "similar", "turns": ["Movies like Toy Story"], "expect": {"intent": "similar", "title": "Toy Story", "results_exclude": ["Toy Story"]}}
 {"id": "greeting", "turns": ["Hello!"], "expect": {"intent": "greeting"}}
 {"id": "out-of-scope", "turns": ["What's the weather in Galway today?"], "expect": {"intent": "unknown"}}
+{"id": "info-cast-phrasing", "turns": ["Which actor worked in Star Wars"], "expect": {"intent": "movie_info", "title": "Star Wars", "aspect": "cast"}}

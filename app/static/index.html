@@ -264,6 +264,7 @@
     add("Actor", q.actor);
     add("Understood by", `${q.parser === "llm" ? "LLM fallback" : "rules"}, confidence ${Math.round(q.confidence * 100)}%`);
     if (q.follow_up) add("Follow-up", "used the previous movie");
+    if (q.adjusted) add("Adjusted", q.adjusted);
 
     const dl = el("dl");
     for (const [label, value] of rows) {

@@ -35,7 +35,7 @@ def test_llm_outage_falls_back_to_template(repo):
 
 def test_no_results_skips_the_llm(repo):
     llm = FakeLLM()
-    response = make_agent(repo, llm).chat("recommend horror movies from 2020")
+    response = make_agent(repo, llm).chat("comedy movies directed by christopher nolan")
     assert response.movies == [] and llm.calls == []
     assert "couldn't find" in response.answer
 
@@ -61,3 +61,17 @@ def test_metrics_are_recorded(repo):
     snapshot = agent.metrics.snapshot()
     assert snapshot["requests"] == 2 and snapshot["llm_calls"] == 1
     assert snapshot["tokens"] == {"prompt": 100, "completion": 20}
+
+
+def test_years_beyond_the_dataset_show_the_latest_matches(repo):
+    # The sample data ends in 2010, like TMDB 5000 ends around 2016.
+    response = make_agent(repo).chat("recommend action movies from 2020")
+    assert response.movies and response.query.adjusted
+    assert "only includes films up to 2010" in response.answer
+    assert all(m.year >= 2008 for m in response.movies)
+
+
+def test_adjustment_is_passed_to_the_llm(repo):
+    llm = FakeLLM()
+    make_agent(repo, llm).chat("recommend action movies from 2020")
+    assert "only includes films up to 2010" in llm.calls[-1][1]

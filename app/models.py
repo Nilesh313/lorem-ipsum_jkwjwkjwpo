@@ -53,6 +53,7 @@ class QueryInterpretation(BaseModel):
     parser: str
     confidence: float
     follow_up: bool = False
+    adjusted: str | None = Field(default=None, description="Set when a filter was relaxed, e.g. years beyond the dataset")
 
 
 class LLMInfo(BaseModel):
@@ -94,3 +95,4 @@ def to_detail(row: dict) -> MovieDetail:
         **summary.model_dump(), release_date=row.get("release_date"), runtime=row.get("runtime"),
         cast=[CastMember(**c) for c in row.get("cast", [])],
     )
+

@@ -11,7 +11,7 @@ import logging
 import re
 from enum import Enum
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.llm import LLMClient, LLMError
 from app.prompts import PARSER_SYSTEM_PROMPT
@@ -52,6 +52,7 @@ class ParsedQuery(BaseModel):
     confidence: float = 0.0
     parser: str = "rules"       # "rules" or "llm"
     follow_up: bool = False     # resolved using the previous turn's movie
+    adjusted: str | None = None  # set when retrieval had to relax a filter (explained to the user)
 
 
 class LLMExtraction(BaseModel):
@@ -64,6 +65,17 @@ class LLMExtraction(BaseModel):
     min_rating: float | None = None
     actor: str | None = None
     director: str | None = None
+
+    @field_validator("genres", mode="before")
+    @classmethod
+    def null_means_no_genres(cls, value):
+        # Small local models often send "genres": null instead of []. Same meaning, so accept it.
+        return value or []
+
+    @field_validator("intent", mode="before")
+    @classmethod
+    def null_means_unknown(cls, value):
+        return value or "unknown"
 
 
 # Everyday words mapped to TMDB genre names.
@@ -119,7 +131,10 @@ class QueryParser:
     def parse(self, message: str, last_movie_id: int | None = None) -> ParsedQuery:
         text = re.sub(r"\s+", " ", message.strip().lower())
         result = self._parse_rules(text, last_movie_id)
-        if result.intent == Intent.UNKNOWN and self.llm is not None:
+        # Only ask the LLM when there are real words to interpret: blank or punctuation-only
+        # messages ("   ", "?!?!") can't be movie questions, so skip the slow, paid call.
+        has_words = len(re.findall(r"[a-z]", text)) >= 3
+        if result.intent == Intent.UNKNOWN and self.llm is not None and has_words:
             llm_result = self._parse_with_llm(message)
             if llm_result is not None and llm_result.intent != Intent.UNKNOWN:
                 return llm_result

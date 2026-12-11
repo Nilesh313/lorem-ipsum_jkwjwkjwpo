@@ -63,7 +63,7 @@ Re-running replaces the data. Tables: `movies` (title, year, overview, director,
 
 | `LLM_PROVIDER` | What you need |
 | --- | --- |
-| `ollama` (default) | [Install Ollama](https://ollama.com), then `ollama pull llama3.1:8b` (or set `OLLAMA_MODEL`) |
+| `ollama` (default) | [Install Ollama](https://ollama.com), then `ollama pull llama3.2:3b` (or set `OLLAMA_MODEL`) |
 | `openai` | `OPENAI_API_KEY=...` (model set by `OPENAI_MODEL`, default `gpt-4o-mini`) |
 | `none` | Nothing: answers use templates. Handy for testing without a model |
 
@@ -82,7 +82,7 @@ uvicorn app.main:app --reload
 
 ```bash
 docker compose up -d                                   # API + Ollama
-docker compose exec ollama ollama pull llama3.1:8b
+docker compose exec ollama ollama pull llama3.2:3b
 docker compose run --rm api python -m scripts.ingest   # with the CSVs in ./data
 ```
 
@@ -119,7 +119,7 @@ curl -X POST localhost:8000/chat -H "Content-Type: application/json" \
   "movies": [{"id": 155, "title": "The Dark Knight", "year": 2008, "genres": ["Action", "Crime", "Drama"],
               "director": "Christopher Nolan", "rating": 8.2, "vote_count": 12002,
               "top_cast": ["Christian Bale", "Heath Ledger", "Aaron Eckhart"], "overview": "..."}],
-  "llm": {"provider": "ollama", "model": "llama3.1:8b", "used_fallback": false,
+  "llm": {"provider": "ollama", "model": "llama3.2:3b", "used_fallback": false,
           "latency_ms": 1840, "prompt_tokens": 412, "completion_tokens": 31},
   "prompt_version": "2025-12-v1"
 }
@@ -154,11 +154,13 @@ The response's `query` shows `"intent": "recommend", "genres": ["Action"], "year
 pytest
 ```
 
-59 tests run in seconds on a tiny built-in sample (no dataset or LLM needed). They cover ingestion edge cases, query parsing (including typos and the LLM fallback), SQL retrieval and ranking, SQL-injection safety, the agent (grounded prompts, LLM outage fallback, follow-ups), the API (validation, 404s, 503 when the database is empty) and the evaluation harness. LLMs are replaced by a fake client in tests.
+127 tests run in seconds on a tiny built-in sample (no dataset or LLM needed). They cover ingestion edge cases, query parsing (including typos and the LLM fallback), SQL retrieval and ranking, SQL-injection safety, the agent (grounded prompts, LLM outage fallback, follow-ups), the API (validation, 404s, 503 when the database is empty) and the evaluation harness. LLMs are replaced by a fake client in tests.
+
+To check error handling against a running server (local, Docker or deployed), run `python -m scripts.check_errors` (31 checks: invalid input, unknown resources, wrong methods, injection attempts).
 
 ## Evaluation
 
-Beyond unit tests, `eval/` holds a labelled set of 24 realistic conversations (`eval/cases.jsonl`) and a harness that scores the agent end to end on the real dataset:
+Beyond unit tests, `eval/` holds a labelled set of 25 realistic conversations (`eval/cases.jsonl`) and a harness that scores the agent end to end on the real dataset:
 
 ```bash
 python -m eval.run_eval --provider none      # parsing + retrieval only (no LLM cost)
@@ -171,13 +173,15 @@ Results on the full TMDB 5000 dataset (4,803 movies), parsing and retrieval only
 
 | Metric | Result |
 | --- | --- |
-| Cases passed | 24 / 24 |
+| Cases passed | 25 / 25 |
 | Intent accuracy | 100% |
 | Entity extraction accuracy | 100% |
 | Retrieval checks | 100% |
 | Median latency (no LLM) | under 10 ms |
 
 The first run scored 23 / 24: "Tom Hanks movies" was treated as a director search, because Tom Hanks has also directed films in the dataset. The fix was to use the role a person has more credits in when a name matches both, which is now covered by tests.
+
+A second issue was found by trying the agent: "Which actor worked in Star Wars" returned war movies. The answer matched its data, so this was a parsing error rather than an LLM hallucination: the phrasing wasn't recognised, and "Wars" matched the War genre. The parser now finds known titles inside a sentence and removes them before extracting filters, with tests and an evaluation case added.
 
 ## Design decisions and trade-offs
 
@@ -198,4 +202,4 @@ This is a proof of concept. Not done, or deliberately simple:
 - **Semantic search** over plot overviews (embeddings in a vector index) would answer questions like "movies about time travel", which keyword filters can't.
 - **Ratings** are TMDB averages; MovieLens user ratings could be joined via its `links.csv` (MovieLens → TMDB IDs).
 - **Streaming responses** (server-sent events) would improve perceived latency for chat and voice clients.
-- The dataset covers films up to about 2016, so newer queries return no results (the agent says so).
+- The dataset covers films up to about 2016. For later years (e.g. "action movies from 2020") the agent shows the most recent matches instead and says so (`query.adjusted` in the response).

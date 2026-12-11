@@ -29,3 +29,4 @@ def test_grounding_check_flags_titles_that_were_not_retrieved(repo):
     row = run(CASES[:1], agent, repo.all_titles())[0]
     assert row["checks"]["grounded"] is False
     assert row["ungrounded_titles"] == ["The Dark Knight"]
+

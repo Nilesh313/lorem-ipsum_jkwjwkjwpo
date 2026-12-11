@@ -47,6 +47,7 @@ class MovieRepository:
         self._actors: list[str] = []
         self._genres: list[str] = []
         self._mean_rating = 6.0
+        self.max_year: int | None = None
         self.refresh_cache()
 
     @contextmanager
@@ -86,6 +87,7 @@ class MovieRepository:
                 self._genres = [r[0] for r in conn.execute("SELECT name FROM genres ORDER BY name")]
                 mean = conn.execute("SELECT AVG(vote_average) FROM ratings WHERE vote_count > 0").fetchone()[0]
                 self._mean_rating = mean or 6.0
+                self.max_year = conn.execute("SELECT MAX(year) FROM movies").fetchone()[0]
         except sqlite3.OperationalError:
             # Database not ingested yet; the API reports this through /health.
             self._titles, self._title_lookup, self._directors, self._actors, self._genres = [], {}, [], [], []

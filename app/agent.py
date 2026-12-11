@@ -90,8 +90,7 @@ class MovieAgent:
         return ChatResponse(
             session_id=session_id,
             answer=answer,
-            query=QueryInterpretation(**query.model_dump(exclude={"movie_id", "limit"}) |
-                                      {"intent": query.intent.value, "aspect": query.aspect.value}),
+            query=interpretation(query),
             movies=[to_summary(m) for m in movies],
             llm=llm_info,
             prompt_version=PROMPT_VERSION,
@@ -112,7 +111,17 @@ class MovieAgent:
                 # A person's filmography shouldn't hide their less-voted films.
                 min_votes=5 if (q.actor or q.director) else 20,
             )
-            return self.repo.search(filters)
+            movies = self.repo.search(filters)
+            latest = self.repo.max_year
+            if not movies and latest and q.year_from and q.year_from > latest:
+                # The dataset ends before the requested years ("action movies from 2020"):
+                # show the most recent matches instead, and say so in the answer.
+                filters.year_from, filters.year_to = latest - 2, latest
+                movies = self.repo.search(filters)
+                if movies:
+                    q.adjusted = (f"The dataset only includes films up to {latest}, so these are the most "
+                                  f"recent matches ({latest - 2}-{latest}) instead of {describe_years(q)}.")
+            return movies
         return []
 
     # ---------- answer generation ----------
@@ -131,8 +140,7 @@ class MovieAgent:
         if self.llm is None:
             return template_answer(q, movies), LLMInfo(provider="none"), False
 
-        prompt = ANSWER_USER_TEMPLATE.format(question=message, task=describe_task(q, movies),
-                                             context=build_context(q, movies))
+        prompt = build_prompt(message, q, movies)
         try:
             result = self.llm.complete(ANSWER_SYSTEM_PROMPT, prompt)
         except LLMError as err:
@@ -146,6 +154,16 @@ class MovieAgent:
 
 
 # ---------- prompt context and template answers ----------
+
+def interpretation(q: ParsedQuery) -> QueryInterpretation:
+    return QueryInterpretation(**q.model_dump(exclude={"movie_id", "limit"}) |
+                               {"intent": q.intent.value, "aspect": q.aspect.value})
+
+
+def build_prompt(message: str, q: ParsedQuery, movies: list[dict]) -> str:
+    return ANSWER_USER_TEMPLATE.format(question=message, task=describe_task(q, movies),
+                                       context=build_context(q, movies))
+
 
 def build_context(q: ParsedQuery, movies: list[dict]) -> str:
     """Compact JSON of only the fields the answer needs (fewer tokens, less room to drift)."""
@@ -165,6 +183,12 @@ def build_context(q: ParsedQuery, movies: list[dict]) -> str:
             for i, m in enumerate(movies)
         ]
     return json.dumps(data, ensure_ascii=False)
+
+
+def describe_years(q: ParsedQuery) -> str:
+    if q.year_from and q.year_to:
+        return str(q.year_from) if q.year_from == q.year_to else f"{q.year_from}-{q.year_to}"
+    return f"{q.year_from} onwards" if q.year_from else f"up to {q.year_to}"
 
 
 def describe_filters(q: ParsedQuery) -> str:
@@ -193,7 +217,10 @@ def describe_task(q: ParsedQuery, movies: list[dict]) -> str:
         return f"Answer the question about this movie, focusing on {focus}."
     if q.intent == Intent.SIMILAR:
         return f"Recommend these movies as similar to {q.movie_title} (they share genres). Keep the given order."
-    return f"Recommend these {describe_filters(q)}. They are already ranked best first; keep that order."
+    task = f"Recommend these {describe_filters(q)}. They are already ranked best first; keep that order."
+    if q.adjusted:
+        task += f" Start by telling the user: {q.adjusted}"
+    return task
 
 
 def _fmt(m: dict) -> str:
@@ -235,6 +262,8 @@ def template_answer(q: ParsedQuery, movies: list[dict]) -> str:
 
     intro = (f"Here are some movies like {q.movie_title}:" if q.intent == Intent.SIMILAR
              else f"Here are some {describe_filters(q)} you might enjoy:")
+    if q.adjusted:
+        intro = f"{q.adjusted} Here are some you might enjoy:"
     lines = [f"{i + 1}. {_fmt(m)} - {_rating(m)}" + (f", directed by {m['director']}" if m.get("director") else "")
              for i, m in enumerate(movies)]
     return "\n".join([intro, *lines])

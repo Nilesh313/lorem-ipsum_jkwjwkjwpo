@@ -165,3 +165,19 @@ def test_words_inside_a_title_are_not_read_as_genres():
 def test_find_title_in_text(repo):
     assert repo.find_title_in_text("which actor worked in the dark knight?") == (155, "The Dark Knight")
     assert repo.find_title_in_text("recommend something fun") is None
+
+
+def test_llm_fallback_accepts_null_lists(repo):
+    # llama3.2:3b replied {"genres": null, ...}: it should mean "no genres", not a failed parse.
+    reply = json.dumps({"intent": "recommend", "genres": None, "year_from": 1995, "year_to": 1995,
+                        "min_rating": None, "actor": None, "director": None, "title": None})
+    q = QueryParser(repo, FakeLLM(reply=reply)).parse("something nice to watch, ideally from ninety five")
+    assert q.intent.value == "recommend" and q.parser == "llm"
+    assert q.genres == [] and q.year_from == 1995
+
+
+@pytest.mark.parametrize("message", ["   ", "?!?!", "🎬🍿", "a b"])
+def test_llm_is_not_called_for_messages_without_words(repo, message):
+    llm = FakeLLM(reply="{}")
+    assert QueryParser(repo, llm).parse(message).intent.value == "unknown"
+    assert llm.calls == []

@@ -20,6 +20,7 @@ import statistics
 import time
 from pathlib import Path
 
+from app.grounding import ungrounded_titles
 from app.agent import MovieAgent, SessionStore
 from app.config import get_settings
 from app.intent import QueryParser
@@ -49,6 +50,10 @@ def check_retrieval(expect: dict, query: dict, movies: list[dict]) -> dict[str, 
     results = {}
     if "result_count" in expect:
         results["result_count"] = len(movies) == expect["result_count"]
+    if "min_result_count" in expect:
+        results["result_min_count"] = len(movies) >= expect["min_result_count"]
+    if "adjusted" in expect:
+        results["result_adjusted"] = bool(query.get("adjusted")) == expect["adjusted"]
     if "results_include" in expect:
         results["results_include"] = all(t in titles for t in expect["results_include"])
     if "results_exclude" in expect:
@@ -74,14 +79,10 @@ def check_answer(expect: dict, answer: str, movies: list[dict], known_titles: se
         results["answer_contains"] = all(s.lower() in answer.lower() for s in expect["answer_contains"])
     if movies:
         # Grounding heuristic: the answer should not name movies that weren't retrieved.
-        retrieved = {m["title"] for m in movies}
-        mentioned = {t for t in known_titles
-                     if len(t) >= 6 and t not in retrieved and re.search(rf"\b{re.escape(t)}\b", answer)}
-        # Ignore titles that are substrings of a retrieved title ("Toy Story" inside "Toy Story 2").
-        mentioned = {t for t in mentioned if not any(t in r for r in retrieved)}
+        mentioned = ungrounded_titles(answer, movies, known_titles)
         results["grounded"] = not mentioned
         if mentioned:
-            results["_ungrounded_titles"] = sorted(mentioned)  # type: ignore[assignment]
+            results["_ungrounded_titles"] = mentioned  # type: ignore[assignment]
     return results
 
 

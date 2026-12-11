@@ -1,6 +1,6 @@
 # Runs the API together with a local Ollama model server.
 #   docker compose up -d
-#   docker compose exec ollama ollama pull llama3.1:8b
+#   docker compose exec ollama ollama pull llama3.2:3b
 #   docker compose run --rm api python -m scripts.ingest
 services:
   api:
